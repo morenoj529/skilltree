@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Árbol de Habilidades — La Vida</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── TOKENS ───────────────────────────────────────────── */
+:root {
+  --c0:#4a9eff; --c1:#ff6b9d; --c2:#3dd68c; --c3:#ffd93d; --c4:#ff9a3c;
+}
+[data-theme="dark"] {
+  --bg:#06060f; --surface:#0f0f1e; --surface2:#16162a;
+  --text:#e4ddd0; --text2:rgba(228,221,208,.55); --text3:rgba(228,221,208,.28);
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14);
+  --node-bg:rgba(12,12,28,.85); --header-bg:rgba(6,6,15,.96);
+  --modal-bg:#0f0f1e; --modal-shadow:0 32px 80px rgba(0,0,0,.9);
+  --legend-bg:rgba(10,10,24,.9); --branch-bg:rgba(6,6,15,.88);
+  --star-opacity:1; --lock-opacity:.45;
+  --track-bg:rgba(255,255,255,.1); --tag-bg:rgba(255,255,255,.04);
+}
+[data-theme="light"] {
+  --bg:#f0ece4; --surface:#faf7f2; --surface2:#ede8df;
+  --text:#1a1628; --text2:rgba(26,22,40,.6); --text3:rgba(26,22,40,.3);
+  --border:rgba(0,0,0,.1); --border2:rgba(0,0,0,.18);
+  --node-bg:rgba(250,247,242,.92); --header-bg:rgba(240,236,228,.97);
+  --modal-bg:#faf7f2; --modal-shadow:0 32px 80px rgba(0,0,0,.28);
+  --legend-bg:rgba(250,247,242,.95); --branch-bg:rgba(250,247,242,.92);
+  --star-opacity:.18; --lock-opacity:.35;
+  --track-bg:rgba(0,0,0,.1); --tag-bg:rgba(0,0,0,.04);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;transition:background .35s,color .35s}
+
+/* ── STARS ── */
+#stars{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:var(--star-opacity)}
+
+/* ── HEADER ── */
+.header{
+  position:fixed;top:0;left:0;right:0;height:60px;z-index:300;
+  background:var(--header-bg);
+  display:flex;align-items:center;justify-content:space-between;padding:0 18px;
+  border-bottom:1px solid var(--border);backdrop-filter:blur(8px);
+  gap:12px;
+}
+.header-title{
+  font-family:'Cinzel',serif;font-size:13px;font-weight:900;letter-spacing:3px;
+  text-transform:uppercase;flex-shrink:0;
+  background:linear-gradient(120deg,#ffd700,#ff9a3c);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.header-center{display:flex;align-items:center;gap:12px;flex:1;justify-content:center;overflow:hidden}
+.bbar{display:flex;flex-direction:column;align-items:center;gap:3px}
+.bbar-label{font-family:'Cinzel',serif;font-size:7px;text-transform:uppercase;letter-spacing:.8px;color:var(--text2);white-space:nowrap}
+.bbar-track{width:46px;height:5px;background:var(--track-bg);border-radius:3px;overflow:hidden}
+.bbar-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.bbar-count{font-size:9px;font-weight:600;color:var(--text3)}
+.header-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.xp-badge{
+  font-family:'Cinzel',serif;font-size:11px;color:#ffd700;
+  padding:4px 12px;border:1px solid rgba(255,215,0,.35);
+  border-radius:20px;background:rgba(255,215,0,.08);white-space:nowrap;
+}
+.theme-btn{
+  width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);
+  background:var(--surface2);cursor:pointer;font-size:16px;display:flex;
+  align-items:center;justify-content:center;transition:background .2s;flex-shrink:0;
+}
+.theme-btn:hover{background:var(--surface)}
+
+/* ── CANVAS ── */
+.tree-wrapper{position:fixed;inset:0;overflow:hidden;cursor:grab;z-index:1;padding-top:60px}
+.tree-wrapper.grabbing{cursor:grabbing}
+.tree-canvas{position:absolute;transform-origin:0 0;will-change:transform}
+.connections-svg{position:absolute;top:0;left:0;pointer-events:none;overflow:visible}
+
+/* ── BRANCH HEADER ── */
+.branch-head{
+  position:absolute;transform:translateX(-50%);
+  font-family:'Cinzel',serif;font-size:10px;font-weight:700;
+  letter-spacing:2px;text-transform:uppercase;padding:6px 16px;
+  border-radius:6px;border:1.5px solid;
+  background:var(--branch-bg);white-space:nowrap;backdrop-filter:blur(4px);
+}
+
+/* ── SKILL NODE ── */
+.skill-node{
+  position:absolute;
+  /* hitbox includes the label below */
+  width:76px;
+  transform:translate(-50%,-50%);cursor:pointer;z-index:10;
+  transition:transform .18s;
+  /* Prevent the node area itself from being too short */
+  padding-bottom:26px; /* room for tiny-name */
+}
+.skill-node:hover{transform:translate(-50%,-50%) scale(1.1)}
+
+.node-ring{
+  width:76px;height:76px;border-radius:50%;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  border:2.5px solid;
+  transition:box-shadow .3s,border-color .3s,filter .3s;
+  background:var(--node-bg);
+}
+.node-icon{font-size:28px;line-height:1;user-select:none;position:relative;z-index:2}
+
+/* Small name label directly below circle */
+.node-tiny-name{
+  width:90px;
+  margin-left:-7px; /* center relative to 76px ring */
+  margin-top:7px;
+  font-family:'Cinzel',serif;font-size:8px;font-weight:600;letter-spacing:.3px;
+  text-align:center;color:var(--text2);
+  /* allow 2 lines */
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;line-height:1.35;
+  pointer-events:none;
+}
+
+/* Hover tooltip */
+.node-tooltip{
+  position:absolute;
+  top:-42px;left:50%;
+  transform:translateX(-50%);
+  background:var(--surface);border:1.5px solid var(--border2);
+  border-radius:7px;padding:5px 11px;
+  font-family:'Cinzel',serif;font-size:10px;font-weight:600;letter-spacing:.4px;
+  white-space:nowrap;color:var(--text);
+  pointer-events:none;
+  opacity:0;transform:translateX(-50%) translateY(5px);
+  transition:opacity .2s,transform .2s;z-index:30;
+  box-shadow:0 4px 16px rgba(0,0,0,.35);
+}
+.skill-node:hover .node-tooltip{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* XP badge */
+.node-xp{
+  position:absolute;top:-10px;right:-10px;
+  font-family:'Cinzel',serif;font-size:7.5px;color:#ffd700;
+  background:var(--surface);border:1px solid rgba(255,215,0,.4);
+  border-radius:10px;padding:2px 5px;z-index:3;font-weight:600;
+}
+.lock-overlay{
+  position:absolute;inset:0;top:0;left:0;width:76px;height:76px;
+  display:none;align-items:center;justify-content:center;
+  font-size:20px;z-index:5;border-radius:50%;
+  background:rgba(0,0,0,.3);
+}
+
+/* ── STATES ── */
+.state-locked .node-ring{filter:grayscale(.8) brightness(.4);border-color:var(--border2)!important;box-shadow:none!important}
+.state-locked .node-icon{opacity:.5}
+.state-locked .node-xp{display:none}
+.state-locked .node-tiny-name{color:var(--text3)}
+
+.state-available .node-ring{animation:glow 2.4s ease-in-out infinite}
+.state-unlocked .node-ring{animation:none}
+.state-unlocked .node-tiny-name{color:var(--text)}
+
+@keyframes glow{
+  0%,100%{box-shadow:0 0 6px currentColor}
+  50%{box-shadow:0 0 18px currentColor,0 0 8px rgba(255,255,255,.05)}
+}
+@keyframes popIn{
+  0%{transform:translate(-50%,-50%) scale(1)}
+  35%{transform:translate(-50%,-50%) scale(1.38)}
+  65%{transform:translate(-50%,-50%) scale(.93)}
+  100%{transform:translate(-50%,-50%) scale(1)}
+}
+.skill-node.popping{animation:popIn .55s ease}
+
+/* ── MODAL ── */
+.modal-overlay{
+  display:none;position:fixed;inset:0;
+  background:rgba(0,0,0,.62);z-index:500;
+  align-items:center;justify-content:center;
+  backdrop-filter:blur(7px);padding:16px;
+}
+.modal-overlay.open{display:flex}
+.modal{
+  background:var(--modal-bg);border:1px solid var(--border2);
+  border-radius:16px;width:540px;max-width:100%;max-height:90vh;
+  overflow-y:auto;padding:28px;position:relative;
+  box-shadow:var(--modal-shadow);
+}
+.modal-close{
+  position:absolute;top:14px;right:16px;background:none;border:none;
+  color:var(--text3);font-size:20px;cursor:pointer;
+  transition:color .2s;padding:4px;border-radius:4px;
+}
+.modal-close:hover{color:var(--text)}
+.modal-top{display:flex;align-items:flex-start;gap:16px;margin-bottom:22px}
+.modal-big-icon{
+  width:70px;height:70px;border-radius:50%;border:2.5px solid;
+  display:flex;align-items:center;justify-content:center;
+  font-size:34px;flex-shrink:0;background:var(--node-bg);
+}
+.modal-info{flex:1;min-width:0}
+.modal-branch-tag{font-family:'Cinzel',serif;font-size:9px;text-transform:uppercase;letter-spacing:3px;color:var(--text2);margin-bottom:5px}
+.modal-title{font-family:'Cinzel',serif;font-size:20px;font-weight:900;line-height:1.2;margin-bottom:9px;color:var(--text);word-break:break-word}
+.modal-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.modal-xp{font-family:'Cinzel',serif;font-size:11px;color:#ffd700;padding:3px 10px;border:1px solid rgba(255,215,0,.4);border-radius:12px;background:rgba(255,215,0,.08)}
+.status-chip{font-family:'Cinzel',serif;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;padding:3px 10px;border-radius:12px;border:1px solid}
+.chip-locked{color:var(--text3);border-color:var(--border2);background:var(--tag-bg)}
+.chip-available{color:#ffd93d;border-color:rgba(255,217,61,.5);background:rgba(255,217,61,.07)}
+.chip-unlocked{color:#3dd68c;border-color:rgba(61,214,140,.5);background:rgba(61,214,140,.07)}
+
+.section-label{font-family:'Cinzel',serif;font-size:9px;text-transform:uppercase;letter-spacing:3px;color:var(--text3);margin:20px 0 8px;display:block}
+.modal-desc{font-size:14.5px;line-height:1.78;color:var(--text2);border-left:3px solid var(--border2);padding-left:14px}
+.mission-card{background:var(--surface2);border-radius:10px;padding:16px;font-size:14px;line-height:1.8;color:var(--text);border-left:4px solid #4a9eff}
+.mission-card strong{color:var(--text);display:block;margin-bottom:4px;font-size:13px}
+.requires-list{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.req-tag{font-size:11px;font-weight:500;padding:4px 10px;border-radius:20px;border:1px solid var(--border2);color:var(--text2);background:var(--tag-bg);display:flex;align-items:center;gap:5px}
+.req-tag.req-done{border-color:rgba(61,214,140,.45);color:#3dd68c;background:rgba(61,214,140,.07)}
+.unlock-btn{width:100%;padding:14px;border:none;border-radius:10px;margin-top:22px;font-family:'Cinzel',serif;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:transform .2s,filter .2s,opacity .2s}
+.unlock-btn:not(:disabled):hover{transform:translateY(-2px);filter:brightness(1.08)}
+.unlock-btn:disabled{opacity:.25;cursor:not-allowed}
+
+/* ── LEGEND ── */
+.legend{position:fixed;bottom:16px;right:16px;z-index:100;background:var(--legend-bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px;backdrop-filter:blur(8px)}
+.legend-row{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:500;color:var(--text2);margin-bottom:8px}
+.legend-row:last-child{margin-bottom:0}
+.leg-dot{width:12px;height:12px;border-radius:50%;border:2px solid;flex-shrink:0}
+.hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text3);pointer-events:none;z-index:100;white-space:nowrap}
+
+/* ── SCROLLBAR ── */
+.modal::-webkit-scrollbar{width:4px}
+.modal::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+@keyframes toastSlide{from{opacity:0;transform:translateX(-50%) translateY(12px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<div class="header">
+  <div class="header-title">⚔ Árbol de Habilidades</div>
+  <div class="header-center" id="branchBars"></div>
+  <div class="header-right">
+    <div class="xp-badge" id="xpBadge">✦ 0 XP</div>
+    <button class="theme-btn" id="themeBtn" title="Cambiar tema">🌙</button>
+  </div>
+</div>
+
+<div class="tree-wrapper" id="treeWrapper">
+  <div class="tree-canvas" id="treeCanvas">
+    <svg class="connections-svg" id="svgLines"></svg>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-top">
+      <div class="modal-big-icon" id="mIcon"></div>
+      <div class="modal-info">
+        <div class="modal-branch-tag" id="mBranch"></div>
+        <div class="modal-title" id="mTitle"></div>
+        <div class="modal-meta">
+          <div class="modal-xp" id="mXp"></div>
+          <div class="status-chip" id="mStatus"></div>
+        </div>
+      </div>
+    </div>
+    <span class="section-label">Descripción</span>
+    <div class="modal-desc" id="mDesc"></div>
+    <div id="mReqSection">
+      <span class="section-label">Prerrequisitos</span>
+      <div class="requires-list" id="mReqs"></div>
+    </div>
+    <span class="section-label">⚔ Misión para Desbloquear</span>
+    <div class="mission-card" id="mMission"></div>
+    <button class="unlock-btn" id="unlockBtn" onclick="unlockCurrent()">⚡ Completar Misión · Desbloquear</button>
+  </div>
+</div>
+
+<div class="hint">Arrastra · Scroll para zoom · Clic en habilidad</div>
+<div class="legend">
+  <div class="legend-row"><span class="leg-dot" style="border-color:rgba(180,180,200,.3);filter:brightness(.5)"></span>Bloqueada</div>
+  <div class="legend-row"><span class="leg-dot" style="border-color:#ffd93d;background:rgba(255,217,61,.12)"></span>Disponible</div>
+  <div class="legend-row"><span class="leg-dot" style="border-color:#3dd68c;background:rgba(61,214,140,.15)"></span>Desbloqueada</div>
+</div>
+
+<script>
+/* ══ STARS ══ */
+(()=>{
+  const c=document.getElementById('stars'),ctx=c.getContext('2d');
+  function r(){c.width=innerWidth;c.height=innerHeight}r();
+  window.addEventListener('resize',r);
+  const st=Array.from({length:200},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.2+.2,a:Math.random()*.7+.15,sp:Math.random()*.4+.1}));
+  let t=0;
+  (function draw(){
+    ctx.clearRect(0,0,c.width,c.height);t+=.007;
+    st.forEach(s=>{
+      const f=s.a+Math.sin(t*s.sp*3+s.x)*.14;
+      ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(200,215,255,${Math.min(1,Math.max(0,f))})`;ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  })();
+})();
+
+/* ══ THEME ══ */
+let isDark=true;
+document.getElementById('themeBtn').addEventListener('click',()=>{
+  isDark=!isDark;
+  document.documentElement.setAttribute('data-theme',isDark?'dark':'light');
+  document.getElementById('themeBtn').textContent=isDark?'🌙':'☀️';
+  drawConnections();
+});
+
+/* ══ DATA ══ */
+const BRANCHES=[
+  {id:'conocimiento',name:'Conocimiento',color:'#4a9eff',icon:'📚'},
+  {id:'comunicacion',name:'Comunicación',color:'#ff6b9d',icon:'💬'},
+  {id:'salud',       name:'Salud',       color:'#3dd68c',icon:'💪'},
+  {id:'proposito',   name:'Propósito',   color:'#ffd93d',icon:'🎯'},
+  {id:'finanzas',    name:'Finanzas',    color:'#ff9a3c',icon:'💰'},
+];
+
+const BX=[190,490,790,1090,1390];
+const T0=145,TH=195,COFF=68;
+const sx=(b,c)=>BX[b]+c*COFF;
+const sy=t=>T0+t*TH;
+
+const SKILLS=[
+  {id:'c1', b:0,t:0,c:0,   req:[],         icon:'🔍',name:'Mente Curiosa',       xp:50,
+   desc:'El primer paso hacia el conocimiento infinito. Una mente curiosa convierte cada experiencia cotidiana en una oportunidad de aprendizaje imparable.',
+   mission:'🎯 «El Diario de Preguntas» — Durante 7 días consecutivos, escribe cada noche 3 preguntas genuinas que hayas tenido. Al terminar la semana, investiga la que más te intrigó y comparte lo aprendido con alguien.'},
+  {id:'c2', b:0,t:1,c:-.7, req:['c1'],     icon:'📖',name:'Hábito de Lectura',   xp:150,
+   desc:'Los libros son portales a las mentes más brillantes de la historia. La constancia convierte la lectura en un músculo imparable.',
+   mission:'📚 «El Maratón del Lector» — Lee mínimo 20 minutos diarios durante 30 días. Termina 1 libro de no ficción. Registra las 3 ideas más importantes de cada capítulo.'},
+  {id:'c3', b:0,t:1,c: .7, req:['c1'],     icon:'⚡',name:'Aprendizaje Activo',  xp:150,
+   desc:'Transforma de consumidor pasivo a constructor activo del conocimiento. Enseñar y aplicar lo aprendido triplica la retención cerebral.',
+   mission:'🧪 «El Método Feynman» — 30 días, 5 conceptos. Para cada uno: estúdialo → explícaselo a alguien como si tuviera 12 años → identifica vacíos → vuelve a estudiar. Documenta cada sesión.'},
+  {id:'c4', b:0,t:2,c:-.7, req:['c2'],     icon:'🚀',name:'Lectura Veloz',       xp:200,
+   desc:'Dobla tu velocidad lectora sin sacrificar comprensión. El tiempo es tu recurso más escaso — maximiza cada hora frente a un libro.',
+   mission:'🏃 «El Sprint Literario» — Practica técnicas de lectura veloz 15 min/día durante 21 días. Mide tu velocidad al inicio y al final. Documenta el porcentaje de mejora.'},
+  {id:'c5', b:0,t:2,c: .7, req:['c3'],     icon:'🔬',name:'Pensamiento Crítico', xp:200,
+   desc:'El pensamiento crítico es el escudo que te protege de la manipulación, los sesgos cognitivos y la desinformación constante.',
+   mission:'🕵️ «El Detective de la Verdad» — 2 semanas: con cada noticia analiza fuente, evidencia y sesgo. Documenta 20 análisis críticos completos.'},
+  {id:'c6', b:0,t:3,c:0,   req:['c4','c5'],icon:'🧠',name:'Análisis Profundo',   xp:300,
+   desc:'Encontrar patrones, conexiones ocultas y causas raíz que la mayoría jamás percibe. La capacidad de ir más allá de la superficie.',
+   mission:'🗺️ «Mapas del Conocimiento» — 3 temas complejos. Para cada uno, crea un mapa mental de 40+ nodos conectando conceptos, causas y efectos. Identifica las preguntas sin respuesta.'},
+  {id:'c7', b:0,t:4,c:-.7, req:['c6'],     icon:'🌐',name:'Segundo Idioma',      xp:350,
+   desc:'Cada idioma es una ventana diferente al mundo. Hablar otra lengua desbloquea culturas, oportunidades y formas de pensar distintas.',
+   mission:'🗣️ «El Año Lingüístico» — 30 min/día durante 6 meses (apps + videos + conversación real). Meta: mantener conversación fluida de 10 min con hablante nativo.'},
+  {id:'c8', b:0,t:4,c: .7, req:['c6'],     icon:'💾',name:'Memoria Técnica',     xp:350,
+   desc:'Con el palacio mental y la repetición espaciada, puedes memorizar cualquier dato con un esfuerzo sorprendentemente bajo.',
+   mission:'🏛️ «El Palacio de Memoria» — Aprende el Método del Palacio Mental. Memoriza 50 vocabularios o conceptos. Demuéstralo ante otra persona sin consultar ninguna nota.'},
+  {id:'c9', b:0,t:5,c:0,   req:['c7','c8'],icon:'🌌',name:'Pensamiento Sistémico',xp:450,
+   desc:'Ver los sistemas detrás de los eventos. Comprender cómo partes interconectadas crean comportamientos emergentes que nadie diseñó.',
+   mission:'⚙️ «Los Engranajes Invisibles» — Lee "Pensar en Sistemas" de Meadows. Crea diagramas de retroalimentación para 3 sistemas de tu vida. Identifica los puntos de palanca.'},
+  {id:'c10',b:0,t:6,c:0,   req:['c9'],     icon:'👁️',name:'Sabiduría Intelectual',xp:600,
+   desc:'No es saber mucho — es saber qué hacer con lo que sabes y reconocer cuándo "no sé" es la respuesta más honesta e inteligente.',
+   mission:'🌟 «El Maestro que Enseña» — Crea un recurso educativo original (curso, guía o libro) que sintetice algo que dominas. Compártelo gratis con 100+ personas y documenta el impacto.'},
+
+  {id:'cm1',b:1,t:0,c:0,   req:[],         icon:'👂',name:'Escucha Activa',      xp:50,
+   desc:'La mayoría escucha para responder, no para entender. La escucha activa genuina es el acto más poderoso de conexión humana que existe.',
+   mission:'🤫 «Silencio Radical» — 1 semana: en cada conversación espera 3 seg antes de responder, no interrumpas y haz 1 pregunta de seguimiento genuina. Registra cómo cambian las conversaciones.'},
+  {id:'cm2',b:1,t:1,c:-.7, req:['cm1'],    icon:'💡',name:'Expresión Clara',     xp:150,
+   desc:'Si no puedes explicarlo simplemente, no lo entiendes suficientemente. La claridad es la forma más alta de inteligencia.',
+   mission:'🚕 «La Prueba del Taxi» — Explica 10 conceptos complejos en máximo 60 segundos sin jerga técnica. Grábate. Pide retroalimentación a 3 personas distintas.'},
+  {id:'cm3',b:1,t:1,c: .7, req:['cm1'],    icon:'🎭',name:'Lenguaje Corporal',   xp:150,
+   desc:'El 55% de la comunicación es no verbal. Tu cuerpo habla constantemente incluso cuando tu boca calla.',
+   mission:'🎬 «El Actor en Entrenamiento» — 21 días practicando conscientemente contacto visual, postura abierta y tono variado. Grábate en 3 conversaciones y analiza tu comunicación no verbal.'},
+  {id:'cm4',b:1,t:2,c:-.7, req:['cm2'],    icon:'✍️',name:'Escritura Efectiva',  xp:200,
+   desc:'Una buena escritura combina estructura, claridad y emoción en proporciones perfectas. Las palabras escritas pueden mover masas a través del tiempo.',
+   mission:'📝 «El Escritor Constante» — 500 palabras diarias durante 30 días. Publica 3 piezas en blog o red social. Recopila retroalimentación de 10 lectores reales.'},
+  {id:'cm5',b:1,t:2,c: .7, req:['cm3'],    icon:'❤️',name:'Empatía Profunda',    xp:200,
+   desc:'La empatía no es sentir lo que el otro siente, es entender por qué lo siente. El fundamento de toda relación significativa y duradera.',
+   mission:'👟 «Caminar en Sus Zapatos» — 1 mes: cuando alguien comparta un problema, valida la emoción, haz preguntas y evita soluciones inmediatas. Documenta 15 situaciones.'},
+  {id:'cm6',b:1,t:3,c:0,   req:['cm4','cm5'],icon:'🎤',name:'Oratoria',          xp:300,
+   desc:'Hablar en público es el miedo número uno del ser humano. Dominarlo te separa radicalmente del promedio.',
+   mission:'🎭 «El Escenario» — 5 presentaciones formales en 3 meses: familia, trabajo/escuela, evento público y 2 más. Graba todas y analiza tu progreso.'},
+  {id:'cm7',b:1,t:4,c:-.7, req:['cm6'],    icon:'📜',name:'Storytelling',        xp:350,
+   desc:'Una narrativa bien construida persuade e inspira mil veces más que cualquier dato estadístico o argumento lógico.',
+   mission:'📖 «El Narrador» — Crea 5 historias personales de 60-90 seg con inicio, conflicto y resolución. Preséntalas ante audiencias reales hasta que genuinamente conmuevan.'},
+  {id:'cm8',b:1,t:4,c: .7, req:['cm6'],    icon:'🤝',name:'Negociación',         xp:350,
+   desc:'La negociación está en todas partes: salarios, precios, relaciones, decisiones grupales. Quien domina este arte mueve el mundo a su alrededor.',
+   mission:'💼 «El Gran Negociador» — Lee "Never Split the Difference" de Voss. Aplica sus técnicas en 10 situaciones reales. Documenta técnica usada y resultado en cada caso.'},
+  {id:'cm9',b:1,t:5,c:0,   req:['cm7','cm8'],icon:'👑',name:'Liderazgo Comunicativo',xp:450,
+   desc:'Los grandes líderes inspiran, alinean y elevan a quienes los rodean. La comunicación constituye el 80% del liderazgo real.',
+   mission:'🏗️ «El Arquitecto de Equipos» — Lidera un proyecto con 3+ personas durante 2 meses. Facilita reuniones semanales y da retroalimentación personalizada a cada integrante.'},
+  {id:'cm10',b:1,t:6,c:0,  req:['cm9'],    icon:'⚡',name:'Maestría Retórica',   xp:600,
+   desc:'Capaz de mover mentes, construir movimientos y dejar legado a través del poder transformador de las palabras. La cima de la comunicación.',
+   mission:'🌟 «El Discurso que Cambia Vidas» — Prepara y da un discurso de 15-20 min ante 50+ personas. Grábalo, analiza el impacto y publícalo en redes sociales.'},
+
+  {id:'s1', b:2,t:0,c:0,   req:[],         icon:'💧',name:'Hidratación',         xp:50,
+   desc:'El 70% de tu cuerpo es agua. La mayoría está crónicamente deshidratada. Beber suficiente agua mejora energía, concentración y humor.',
+   mission:'🌊 «El Océano Interior» — Bebe al menos 2 litros de agua diarios durante 30 días. Lleva registro diario. Documenta cambios en energía y claridad mental.'},
+  {id:'s2', b:2,t:1,c:-.7, req:['s1'],     icon:'🚶',name:'Movimiento Diario',   xp:150,
+   desc:'El cuerpo humano fue diseñado para moverse. La inactividad es el nuevo tabaquismo. 30 minutos de movimiento diario transforma tu salud.',
+   mission:'👟 «10,000 Pasos» — 30 minutos de movimiento cada día durante 30 días. Usa app para registrar. Documenta semanalmente cambios en humor, energía y sueño.'},
+  {id:'s3', b:2,t:1,c: .7, req:['s1'],     icon:'🥗',name:'Nutrición Básica',    xp:150,
+   desc:'Eres literalmente lo que comes. Entender macros y el efecto del azúcar procesada te da el poder de diseñar tu propia energía diaria.',
+   mission:'📊 «Auditoría Nutricional» — Registra TODO lo que comes 2 semanas en Cronometer. Identifica 3 deficiencias principales. Las 2 semanas siguientes implementa mejoras concretas.'},
+  {id:'s4', b:2,t:2,c:-.7, req:['s2'],     icon:'🏋️',name:'Rutina de Ejercicio', xp:200,
+   desc:'El ejercicio es la única pastilla que mejora simultáneamente cerebro, cuerpo, humor, sueño y longevidad. Sin efectos secundarios negativos.',
+   mission:'🏆 «El Atleta en 90 Días» — Programa estructurado 3-4 días/semana durante 3 meses. Documenta con métricas reales tu transformación al inicio, mes 2 y mes 3.'},
+  {id:'s5', b:2,t:2,c: .7, req:['s3'],     icon:'🧘',name:'Alimentación Consciente',xp:200,
+   desc:'No solo qué comes sino cómo comes. Comer sin distracciones y escuchar señales de saciedad construye una relación sana con la comida.',
+   mission:'🍽️ «La Mesa Sagrada» — 3 semanas: 1 comida/día sin pantallas. Elimina permanentemente 1 alimento ultra-procesado de tu dieta. Documenta los cambios percibidos.'},
+  {id:'s6', b:2,t:3,c:0,   req:['s4','s5'],icon:'🌙',name:'Higiene del Sueño',   xp:300,
+   desc:'Durante el sueño profundo consolidas memoria, reparas tejidos y equilibras hormonas. El superpoder gratuito más ignorado del planeta.',
+   mission:'💤 «El Arquitecto del Sueño» — 30 días: hora fija dormir/despertar, sin pantallas 1h antes, cuarto oscuro, sin cafeína después de las 14h. Registra calidad cada noche.'},
+  {id:'s7', b:2,t:4,c:-.7, req:['s6'],     icon:'🌿',name:'Gestión del Estrés',  xp:350,
+   desc:'El estrés crónico destruye el sistema inmune y está en la raíz de la mayoría de enfermedades modernas. Gestionarlo es la mejor medicina preventiva.',
+   mission:'🧘 «La Calma Activa» — Meditación, respiración 4-7-8 o journaling 15-20 min/día por 2 meses. Mide tu nivel de estrés semanal (1-10) y documenta la evolución.'},
+  {id:'s8', b:2,t:4,c: .7, req:['s6'],     icon:'🧠',name:'Salud Mental',        xp:350,
+   desc:'La salud mental es la base de todo lo demás. Entender tus patrones de pensamiento y desarrollar resiliencia emocional es prioridad, no lujo.',
+   mission:'🪷 «El Explorador Interior» — 8 sesiones de terapia o coaching. 2 libros de psicología práctica. Diario emocional 60 días registrando emociones y patrones.'},
+  {id:'s9', b:2,t:5,c:0,   req:['s7','s8'],icon:'⏳',name:'Longevidad Activa',   xp:450,
+   desc:'Vivir muchos años con alta calidad de vida. La ciencia combina ejercicio cardiovascular, nutrición antiinflamatoria, sueño optimizado y manejo del estrés.',
+   mission:'🔬 «El Protocolo Centenario» — Diseña tu protocolo de longevidad basado en ciencia actual. Análisis de sangre al inicio y a los 6 meses. Documenta cambios en biomarcadores.'},
+  {id:'s10',b:2,t:6,c:0,   req:['s9'],     icon:'✨',name:'Vitalidad Total',      xp:600,
+   desc:'No solo ausencia de enfermedad sino máxima energía, claridad mental, fuerza física y equilibrio emocional funcionando simultáneamente.',
+   mission:'🌟 «El Atleta de la Vida» — 1 año completo manteniendo todos los pilares de salud. Análisis médico completo. Crea y comparte tu guía de bienestar con 50+ personas.'},
+
+  {id:'p1', b:3,t:0,c:0,   req:[],         icon:'🪞',name:'Autoconocimiento',    xp:50,
+   desc:'Conocerse a uno mismo es la base de toda grandeza. Sin autoconocimiento, vas donde el viento te lleva. Con él, eliges tu propio destino.',
+   mission:'🔍 «El Espejo Honesto» — Completa 16Personalities y el test VIA de fortalezas. Escribe 3 páginas respondiendo: ¿Quién soy? ¿Qué me da energía? ¿Qué me drena? ¿Cuáles son mis sombras?'},
+  {id:'p2', b:3,t:1,c:-.7, req:['p1'],     icon:'⚖️',name:'Valores Definidos',   xp:150,
+   desc:'Los valores son los cimientos invisibles de todas tus decisiones. Quien no los conoce los vive por default según lo que el azar dicta.',
+   mission:'🧭 «La Brújula Interior» — De 100 valores, reduce hasta tus 5 fundamentales. Para cada uno: qué significa, un ejemplo donde lo viviste y uno donde lo traicionaste.'},
+  {id:'p3', b:3,t:1,c: .7, req:['p1'],     icon:'📔',name:'Reflexión Diaria',    xp:150,
+   desc:'Una vida no examinada no vale la pena ser vivida. La reflexión diaria convierte experiencias ordinarias en sabiduría extraordinaria.',
+   mission:'✍️ «El Diario del Alma» — 10 min cada noche durante 3 meses: 3 cosas buenas · 1 desafío · 1 lección · 1 intención para mañana. Sin excepciones.'},
+  {id:'p4', b:3,t:2,c:-.7, req:['p2','p3'],icon:'🌅',name:'Visión de Vida',      xp:250,
+   desc:'¿Quién quieres ser en 10, 20, 40 años? La visión de vida orienta cada pequeña decisión cotidiana hacia un gran destino libremente elegido.',
+   mission:'🖼️ «La Carta desde el Futuro» — Escríbete una carta desde tu yo de 80 años describiendo la vida que viviste con orgullo. Crea tablero de visión en 5 dimensiones.'},
+  {id:'p5', b:3,t:2,c: .7, req:['p3'],     icon:'🎯',name:'Metas SMART',         xp:250,
+   desc:'Un sueño con fecha es una meta. Una meta con plan es un proyecto. Un proyecto con acciones diarias es un logro inevitable.',
+   mission:'📋 «El Sistema de Metas» — 1 meta anual, 4 trimestrales, 12 mensuales alineadas con tu visión. Revisa semanalmente. Logra el 70%+ de tus metas en 6 meses.'},
+  {id:'p6', b:3,t:3,c:0,   req:['p4','p5'],icon:'⚔️',name:'Disciplina Radical',  xp:300,
+   desc:'La motivación te lleva al gimnasio el primer día. La disciplina te mantiene ahí 5 años después. Es la diferencia entre soñar y lograr.',
+   mission:'⛩️ «El Monje Moderno» — 3 hábitos fundamentales para tu meta. Mantenlos SIN FALLAR durante 66 días consecutivos. Usa tracker físico o digital. Solo sí o no.'},
+  {id:'p7', b:3,t:4,c:-.7, req:['p6'],     icon:'🔥',name:'Resiliencia',          xp:350,
+   desc:'No es lo que te pasa, es cómo respondes. La resiliencia permite rebotar más alto después de cada caída y más fuerte después de cada derrota.',
+   mission:'🦅 «El Fénix» — Documenta 1 fracaso pasado: qué pasó, qué aprendiste, cómo creciste. Luego enfrenta deliberadamente 5 situaciones de incomodidad controlada. Documenta cada una.'},
+  {id:'p8', b:3,t:4,c: .7, req:['p6'],     icon:'🌱',name:'Mentoría Activa',      xp:350,
+   desc:'Los mejores aceleran su crecimiento con mentores que ya vivieron el camino. Y dar mentoría cristaliza tu conocimiento como nada más lo hace.',
+   mission:'🔄 «El Círculo de Guía» — Contacta 3 personas que admires en áreas clave. Reunión mensual durante 6 meses. Simultáneamente mentoriza a alguien que está 3 pasos atrás de ti.'},
+  {id:'p9', b:3,t:5,c:0,   req:['p7','p8'],icon:'🌍',name:'Impacto Social',       xp:450,
+   desc:'El verdadero propósito siempre apunta hacia afuera. Cuando tu crecimiento mejora la vida de otros, has encontrado tu por qué más profundo.',
+   mission:'🚀 «El Catalizador» — Inicia o lidera un proyecto que impacte positivamente a 100+ personas en tu comunidad durante 6 meses. Mide y documenta el impacto real.'},
+  {id:'p10',b:3,t:6,c:0,   req:['p9'],     icon:'🏛️',name:'Legado',               xp:600,
+   desc:'¿Qué quedará de ti cuando ya no estés? El legado es construir algo que te sobreviva y siga transformando vidas indefinidamente.',
+   mission:'♾️ «La Siembra Eterna» — Define tu misión de vida en 1 oración poderosa. Crea una entidad, obra o sistema que pueda continuar funcionando sin tu presencia activa.'},
+
+  {id:'f1', b:4,t:0,c:0,   req:[],         icon:'📊',name:'Presupuesto Básico',   xp:50,
+   desc:'No puedes mejorar lo que no mides. El presupuesto mensual es el primer acto real de control sobre tu destino financiero.',
+   mission:'🔍 «El Detective Financiero» — Registra TODOS tus ingresos y gastos durante 30 días. Categoriza cada gasto. Identifica los 3 mayores focos y calcula a dónde va cada peso.'},
+  {id:'f2', b:4,t:1,c:-.7, req:['f1'],     icon:'✂️',name:'Control de Gastos',    xp:150,
+   desc:'La riqueza no es cuánto ganas sino cuánto conservas. Reducir gastos innecesarios es el aumento de salario más fácil y más ignorado.',
+   mission:'💰 «La Dieta Financiera» — Implementa la regla 50-30-20. Elimina 3 gastos no esenciales. Mantén el presupuesto equilibrado 2 meses consecutivos.'},
+  {id:'f3', b:4,t:1,c: .7, req:['f1'],     icon:'🏦',name:'Ahorro Sistemático',   xp:150,
+   desc:'Págate primero a ti mismo. El ahorro automático elimina la fricción de la voluntad y convierte el ahorro en hábito inquebrantable.',
+   mission:'🤖 «El Ahorro Automático» — Configura transferencia automática del 10-20% de tus ingresos a cuenta separada el mismo día que cobras. Mantenlo 6 meses sin tocar ese dinero.'},
+  {id:'f4', b:4,t:2,c:-.7, req:['f2','f3'],icon:'🛡️',name:'Fondo de Emergencia',  xp:250,
+   desc:'El fondo de emergencia transforma las crisis financieras en simples inconvenientes. Sin él, cualquier imprevisto puede destruir años de progreso.',
+   mission:'🏰 «El Colchón de Seguridad» — Acumula 3-6 meses de gastos en cuenta líquida separada, SOLO para emergencias reales. Documenta cada paso del proceso.'},
+  {id:'f5', b:4,t:2,c: .7, req:['f2'],     icon:'⛓️',name:'Eliminar Deudas',      xp:200,
+   desc:'Las deudas de alto interés son cadenas invisibles. Cada mes que las conservas, pagas por tu propia esclavitud financiera.',
+   mission:'❄️ «La Bola de Nieve» — Lista deudas de mayor a menor interés. Aplica método avalanche: máximo pago a la de mayor interés. Elimina completamente 1 deuda en 6 meses.'},
+  {id:'f6', b:4,t:3,c:0,   req:['f4','f5'],icon:'📈',name:'Educación Financiera',  xp:300,
+   desc:'El dinero tiene su propio idioma. Quien no lo aprende paga permanentemente a otros para que lo hablen. Entender activos te libera.',
+   mission:'🎓 «La Universidad del Dinero» — Lee: "Padre Rico Padre Pobre", "El Hombre Más Rico de Babilonia" y "Un Paseo Aleatorio por Wall Street". Para cada libro escribe 2 páginas de resumen y aplica 1 lección inmediata.'},
+  {id:'f7', b:4,t:4,c:-.7, req:['f6'],     icon:'🌱',name:'Inversión Inicial',    xp:350,
+   desc:'El tiempo en el mercado supera al timing del mercado. Empezar a invertir hoy, aunque sea poco, siempre es mejor que esperar el momento perfecto.',
+   mission:'📊 «El Primer Inversor» — Abre cuenta de inversión (CETES, ETFs, fondos indexados). Invierte mientras aprendes. Documenta cada decisión y resultados durante 6 meses.'},
+  {id:'f8', b:4,t:4,c: .7, req:['f6'],     icon:'⚙️',name:'Ingresos Pasivos',     xp:350,
+   desc:'Hacer que tu dinero trabaje mientras duermes. Los ingresos pasivos son el puente entre libertad del tiempo e independencia financiera real.',
+   mission:'🌊 «La Primera Corriente» — Crea 1 fuente de ingreso pasivo de $100+/mes: dividendos, renta, producto digital o contenido monetizado. Documenta proceso y primeros 6 meses.'},
+  {id:'f9', b:4,t:5,c:0,   req:['f7','f8'],icon:'🌐',name:'Diversificación',      xp:450,
+   desc:'No pongas todos los huevos en una sola canasta. La diversificación protege tu patrimonio de los eventos impredecibles que inevitablemente ocurrirán.',
+   mission:'🏗️ «El Portafolio Resiliente» — Construye portafolio con 4+ clases de activos. Revisa y rebalancea trimestralmente durante 1 año. Documenta razonamiento y evolución.'},
+  {id:'f10',b:4,t:6,c:0,   req:['f9'],     icon:'🦁',name:'Libertad Financiera',  xp:600,
+   desc:'Cuando tus ingresos pasivos superan consistentemente tus gastos, eres libre. El tiempo deja de venderse y empieza a elegirse.',
+   mission:'🏆 «La Independencia Total» — Ingresos pasivos que cubran 50%+ de tus gastos durante 12 meses seguidos. Documenta la estrategia tan claramente que cualquiera pueda replicarla.'},
+];
+
+const skillMap={};
+SKILLS.forEach(s=>{s.px=sx(s.b,s.c);s.py=sy(s.t);skillMap[s.id]=s});
+
+/* ══ STATE ══ */
+let unlocked=new Set(),totalXP=0,currentSkillId=null;
+const getState=id=>{
+  if(unlocked.has(id))return'unlocked';
+  if(skillMap[id].req.every(r=>unlocked.has(r)))return'available';
+  return'locked';
+};
+
+/* ══ BUILD DOM ══ */
+const CANVAS_W=BX[4]+210;
+const CANVAS_H=sy(6)+200;
+const tc=document.getElementById('treeCanvas');
+const svgEl=document.getElementById('svgLines');
+tc.style.width=CANVAS_W+'px';tc.style.height=CANVAS_H+'px';
+svgEl.setAttribute('width',CANVAS_W);svgEl.setAttribute('height',CANVAS_H);
+svgEl.setAttribute('viewBox',`0 0 ${CANVAS_W} ${CANVAS_H}`);
+
+BRANCHES.forEach((br,i)=>{
+  const h=document.createElement('div');
+  h.className='branch-head';
+  h.style.cssText=`left:${BX[i]}px;top:${T0-115}px;color:${br.color};border-color:${br.color}55`;
+  h.textContent=`${br.icon} ${br.name}`;
+  tc.appendChild(h);
+});
+
+SKILLS.forEach(s=>{
+  const color=BRANCHES[s.b].color;
+  const div=document.createElement('div');
+  div.className='skill-node';
+  div.id='node_'+s.id;
+  div.style.cssText=`left:${s.px}px;top:${s.py}px`;
+  div.onclick=()=>openModal(s.id);
+  div.innerHTML=`
+    <div class="node-ring" id="ring_${s.id}" style="color:${color};border-color:${color}44">
+      <span class="node-icon">${s.icon}</span>
+      <div class="lock-overlay" id="lock_${s.id}">🔒</div>
+    </div>
+    <div class="node-xp">+${s.xp}</div>
+    <div class="node-tiny-name" id="tname_${s.id}" style="color:var(--text2)">${s.name}</div>
+    <div class="node-tooltip" style="color:${color}">${s.icon} ${s.name}</div>`;
+  tc.appendChild(div);
+});
+
+/* ══ CONNECTIONS ══ */
+function drawConnections(){
+  svgEl.innerHTML='';
+  const dark=document.documentElement.getAttribute('data-theme')==='dark';
+  SKILLS.forEach(s=>{
+    s.req.forEach(rid=>{
+      const p=skillMap[rid];
+      const x1=p.px,y1=p.py,x2=s.px,y2=s.py;
+      const mid=(y1+y2)/2;
+      const d=`M${x1},${y1} C${x1},${mid} ${x2},${mid} ${x2},${y2}`;
+      const sp=getState(rid),sc=getState(s.id);
+      let stroke,op=1,dash='';
+      if(sp==='unlocked'&&sc==='unlocked'){stroke=BRANCHES[s.b].color;op=.75}
+      else if(sp==='unlocked'){stroke=BRANCHES[s.b].color;op=.28;dash='7,6'}
+      else{stroke=dark?'rgba(255,255,255,.09)':'rgba(0,0,0,.1)';dash='4,8'}
+      if(sp==='unlocked'&&sc==='unlocked'){
+        const g=mkPath(d,stroke,5,0.12);svgEl.appendChild(g);
+      }
+      svgEl.appendChild(mkPath(d,stroke,2,op,dash));
+    });
+  });
+}
+function mkPath(d,stroke,sw,op,dash=''){
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d',d);p.setAttribute('fill','none');
+  p.setAttribute('stroke',stroke);p.setAttribute('stroke-width',sw);
+  p.setAttribute('stroke-opacity',op);
+  if(dash)p.setAttribute('stroke-dasharray',dash);
+  return p;
+}
+
+/* ══ UPDATE NODES ══ */
+function updateNodes(){
+  SKILLS.forEach(s=>{
+    const div=document.getElementById('node_'+s.id);
+    const ring=document.getElementById('ring_'+s.id);
+    const lock=document.getElementById('lock_'+s.id);
+    const tname=document.getElementById('tname_'+s.id);
+    const color=BRANCHES[s.b].color;
+    const state=getState(s.id);
+    div.className='skill-node state-'+state;
+    if(state==='locked'){
+      ring.style.boxShadow='none';
+      ring.style.borderColor='var(--border2)';
+      lock.style.display='flex';
+    } else if(state==='available'){
+      ring.style.color=color;ring.style.borderColor=color+'66';ring.style.boxShadow='';
+      lock.style.display='none';
+    } else {
+      ring.style.color=color;ring.style.borderColor=color+'cc';
+      ring.style.boxShadow=`0 0 20px ${color}44,0 0 6px ${color}22`;
+      lock.style.display='none';
+    }
+    tname.style.color=state==='locked'?'var(--text3)':state==='unlocked'?'var(--text)':'var(--text2)';
+  });
+}
+
+/* ══ HEADER ══ */
+function updateHeader(){
+  document.getElementById('xpBadge').textContent=`✦ ${totalXP.toLocaleString()} XP`;
+  const barsEl=document.getElementById('branchBars');
+  barsEl.innerHTML='';
+  BRANCHES.forEach((br,i)=>{
+    const bS=SKILLS.filter(s=>s.b===i);
+    const done=bS.filter(s=>unlocked.has(s.id)).length;
+    const pct=Math.round(done/bS.length*100);
+    barsEl.innerHTML+=`<div class="bbar">
+      <div class="bbar-label">${br.icon}</div>
+      <div class="bbar-track"><div class="bbar-fill" style="width:${pct}%;background:${br.color}"></div></div>
+      <div class="bbar-count" style="color:${br.color}">${done}/${bS.length}</div>
+    </div>`;
+  });
+}
+
+function refresh(){drawConnections();updateNodes();updateHeader()}
+
+/* ══ MODAL ══ */
+function openModal(id){
+  currentSkillId=id;
+  const s=skillMap[id];const br=BRANCHES[s.b];
+  const state=getState(id);const color=br.color;
+  const mI=document.getElementById('mIcon');
+  mI.textContent=s.icon;mI.style.borderColor=color+'88';mI.style.color=color;
+  document.getElementById('mBranch').textContent=`${br.icon} ${br.name}`;
+  document.getElementById('mBranch').style.color=color;
+  document.getElementById('mTitle').textContent=s.name;
+  document.getElementById('mTitle').style.color=color;
+  document.getElementById('mXp').textContent=`+${s.xp} XP`;
+  document.getElementById('mDesc').textContent=s.desc;
+  document.getElementById('mDesc').style.borderColor=color+'44';
+  const mc=document.getElementById('mMission');
+  mc.style.borderColor=color;
+  mc.innerHTML=s.mission.replace(/^(.*?) —/,'<strong>$1</strong> —');
+  const stEl=document.getElementById('mStatus');
+  stEl.className='status-chip '+{locked:'chip-locked',available:'chip-available',unlocked:'chip-unlocked'}[state];
+  stEl.textContent={locked:'🔒 Bloqueada',available:'⚡ Disponible',unlocked:'✓ Desbloqueada'}[state];
+  const rs=document.getElementById('mReqSection');
+  if(!s.req.length){rs.style.display='none'}
+  else{
+    rs.style.display='';
+    document.getElementById('mReqs').innerHTML=s.req.map(rid=>{
+      const r=skillMap[rid],done=unlocked.has(rid);
+      return`<span class="req-tag${done?' req-done':''}">${done?'✓ ':''}${r.icon} ${r.name}</span>`;
+    }).join('');
+  }
+  const btn=document.getElementById('unlockBtn');
+  btn.style.cssText=`background:${color};color:#06060f`;
+  if(state==='unlocked'){btn.textContent='✓ Ya desbloqueada';btn.disabled=true}
+  else if(state==='available'){btn.textContent='⚡ Completar Misión · Desbloquear';btn.disabled=false}
+  else{btn.textContent='🔒 Desbloquea los prerrequisitos primero';btn.disabled=true}
+  document.getElementById('modalOverlay').classList.add('open');
+}
+function closeModal(){document.getElementById('modalOverlay').classList.remove('open');currentSkillId=null}
+document.getElementById('modalOverlay').addEventListener('click',function(e){if(e.target===this)closeModal()});
+
+function unlockCurrent(){
+  if(!currentSkillId)return;
+  const s=skillMap[currentSkillId];
+  if(getState(currentSkillId)!=='available')return;
+  unlocked.add(currentSkillId);totalXP+=s.xp;
+  closeModal();
+  const node=document.getElementById('node_'+currentSkillId);
+  node.classList.add('popping');setTimeout(()=>node.classList.remove('popping'),600);
+  refresh();
+  toast(`🎉 ¡${s.name} desbloqueada! +${s.xp} XP`,BRANCHES[s.b].color);
+}
+
+function toast(msg,color='#ffd700'){
+  const t=document.createElement('div');
+  t.style.cssText=`position:fixed;bottom:64px;left:50%;transform:translateX(-50%);
+    background:var(--surface);border:1px solid ${color}55;color:${color};
+    font-family:'Cinzel',serif;font-size:11.5px;letter-spacing:1.5px;
+    padding:10px 22px;border-radius:20px;z-index:999;
+    box-shadow:0 4px 30px rgba(0,0,0,.5);
+    animation:toastSlide .3s ease;pointer-events:none;white-space:nowrap`;
+  t.textContent=msg;document.body.appendChild(t);
+  setTimeout(()=>{t.style.transition='opacity .4s';t.style.opacity='0';setTimeout(()=>t.remove(),400)},2800);
+}
+
+/* ══ PAN & ZOOM ══ */
+let pan={x:0,y:0},zoom=1,dragging=false,sX=0,sY=0,sPX=0,sPY=0;
+const wrapper=document.getElementById('treeWrapper');
+function applyT(){tc.style.transform=`translate(${pan.x}px,${pan.y}px) scale(${zoom})`}
+
+window.addEventListener('load',()=>{
+  const ww=innerWidth,wh=innerHeight-60;
+  zoom=Math.min((ww-40)/CANVAS_W,(wh-40)/CANVAS_H,.82);
+  pan.x=(ww-CANVAS_W*zoom)/2;pan.y=(wh-CANVAS_H*zoom)/2+20;
+  applyT();
+});
+
+wrapper.addEventListener('mousedown',e=>{
+  if(e.target.closest('.skill-node')||e.target.closest('.modal'))return;
+  dragging=true;sX=e.clientX;sY=e.clientY;sPX=pan.x;sPY=pan.y;
+  wrapper.classList.add('grabbing');e.preventDefault();
+});
+document.addEventListener('mousemove',e=>{if(!dragging)return;pan.x=sPX+(e.clientX-sX);pan.y=sPY+(e.clientY-sY);applyT()});
+document.addEventListener('mouseup',()=>{dragging=false;wrapper.classList.remove('grabbing')});
+wrapper.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=e.deltaY<0?1.1:.91;
+  const r=wrapper.getBoundingClientRect();
+  const mx=e.clientX-r.left,my=e.clientY-r.top;
+  pan.x=mx+(pan.x-mx)*f;pan.y=my+(pan.y-my)*f;
+  zoom=Math.min(2.2,Math.max(.2,zoom*f));applyT();
+},{passive:false});
+
+let lT=null;
+wrapper.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){const t=e.touches[0];dragging=true;sX=t.clientX;sY=t.clientY;sPX=pan.x;sPY=pan.y}
+  lT=Array.from(e.touches);
+},{passive:true});
+wrapper.addEventListener('touchmove',e=>{
+  if(e.touches.length===1&&dragging){const t=e.touches[0];pan.x=sPX+(t.clientX-sX);pan.y=sPY+(t.clientY-sY);applyT()}
+  else if(e.touches.length===2&&lT&&lT.length===2){
+    const d1=Math.hypot(lT[0].clientX-lT[1].clientX,lT[0].clientY-lT[1].clientY);
+    const d2=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    if(d1>0){zoom=Math.min(2.2,Math.max(.2,zoom*d2/d1));applyT()}
+  }
+  lT=Array.from(e.touches);
+},{passive:true});
+wrapper.addEventListener('touchend',()=>{dragging=false;lT=null},{passive:true});
+
+refresh();
+</script>
+</body>
+</html>
